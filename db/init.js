@@ -30,6 +30,7 @@ async function init() {
       valid_end DATE,
       allowed_stores TEXT,
       time_restrictions TEXT,
+      device_restrictions TEXT,
       max_companions INTEGER DEFAULT 0,
       is_blacklisted TINYINT DEFAULT 0,
       blacklist_reason VARCHAR(255),
@@ -61,7 +62,18 @@ async function init() {
       remaining_sessions INTEGER DEFAULT 0,
       scheduled_at DATETIME,
       store_id INTEGER,
+      checked_in TINYINT DEFAULT 0,
+      checked_in_at DATETIME,
       status TINYINT DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS pt_checkins (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pt_id INTEGER NOT NULL,
+      member_id INTEGER NOT NULL,
+      store_id INTEGER NOT NULL,
+      checked_in_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -96,9 +108,14 @@ async function init() {
       verification_type VARCHAR(50) NOT NULL,
       result TINYINT NOT NULL,
       fail_reason VARCHAR(255),
+      fail_code VARCHAR(50),
       is_temporary_release TINYINT DEFAULT 0,
       release_reason VARCHAR(255),
       operator VARCHAR(50),
+      device_type VARCHAR(50),
+      matched_rule TEXT,
+      is_duplicate TINYINT DEFAULT 0,
+      deducted_times INTEGER DEFAULT 0,
       extra_data TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
@@ -144,27 +161,32 @@ async function init() {
   if (memberCount.cnt === 0) {
     const memberSql = `INSERT INTO members 
       (member_no, name, phone, card_type, total_times, remaining_times, 
-       valid_start, valid_end, allowed_stores, time_restrictions, max_companions) 
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+       valid_start, valid_end, allowed_stores, time_restrictions, device_restrictions, max_companions) 
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
     
     await dbConfig.run(memberSql, ['M001', '张三', '13800138001', '年卡', 365, 365, 
-      oneYearAgo, oneYearLater, '["ST001","ST002","ST003"]', '[]', 2]);
+      oneYearAgo, oneYearLater, '["ST001","ST002","ST003"]', '[]', 
+      '[{"device": "gate", "allowed": true}, {"device": "kiosk", "allowed": true}, {"device": "frontdesk", "allowed": true}]', 2]);
     
     await dbConfig.run(memberSql, ['M002', '李四', '13800138002', '次卡', 50, 30, 
       oneYearAgo, oneYearLater, '["ST001"]', 
-      '[{"days": [0,1,2,3,4,5,6], "start": "00:00", "end": "23:59"}]', 0]);
+      '[{"days": [0,1,2,3,4,5,6], "start": "00:00", "end": "23:59"}]', 
+      '[{"device": "gate", "allowed": true}, {"device": "kiosk", "allowed": true}, {"device": "frontdesk", "allowed": true}]', 0]);
     
     await dbConfig.run(memberSql, ['M003', '王五', '13800138003', '月卡', 30, 15, 
-      today, oneMonthLater, '["ST002","ST003"]', '[]', 1]);
+      today, oneMonthLater, '["ST002","ST003"]', '[]', 
+      '[{"device": "gate", "allowed": false, "reason": "月卡仅限前台核验"}, {"device": "kiosk", "allowed": false, "reason": "月卡仅限前台核验"}, {"device": "frontdesk", "allowed": true}]', 1]);
     
     await dbConfig.run(memberSql, ['M004', '赵六', '13800138004', '次卡', 20, 20, 
-      oneYearAgo, oneYearLater, '["ST001","ST002"]', '[]', 0]);
+      oneYearAgo, oneYearLater, '["ST001","ST002"]', '[]', 
+      '[{"device": "gate", "allowed": true}, {"device": "kiosk", "allowed": true}, {"device": "frontdesk", "allowed": true}]', 0]);
     
     const blackSql = `INSERT INTO members 
-      (member_no, name, phone, card_type, is_blacklisted, blacklist_reason, valid_start, valid_end, allowed_stores, time_restrictions) 
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      (member_no, name, phone, card_type, is_blacklisted, blacklist_reason, valid_start, valid_end, allowed_stores, time_restrictions, device_restrictions) 
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
     await dbConfig.run(blackSql, ['M005', '黑名单用户', '13800138005', '年卡', 1, '欠费未缴', 
-      oneYearAgo, oneYearLater, '["ST001"]', '[]']);
+      oneYearAgo, oneYearLater, '["ST001"]', '[]', 
+      '[{"device": "gate", "allowed": false}, {"device": "kiosk", "allowed": false}, {"device": "frontdesk", "allowed": false}]']);
   }
 
   const expCount = await dbConfig.get('SELECT COUNT(*) as cnt FROM experience_cards');

@@ -7,8 +7,8 @@ router.post('/identify',
   validateRequiredFields(['identifier', 'store_code']),
   async (req, res, next) => {
     try {
-      const { identifier, store_code } = req.body;
-      const result = await verificationEngine.identifyMember(identifier, store_code);
+      const { identifier, store_code, device_type } = req.body;
+      const result = await verificationEngine.identifyMember(identifier, store_code, device_type);
       if (result.success) {
         return successResponse(res, result.data, result.message, result.code);
       } else {
@@ -24,12 +24,13 @@ router.post('/entry',
   validateRequiredFields(['member_no', 'store_code']),
   async (req, res, next) => {
     try {
-      const { member_no, store_code, companion_count = 0, credential_type = 'member_no' } = req.body;
+      const { member_no, store_code, companion_count = 0, credential_type = 'member_no', device_type } = req.body;
       const result = await verificationEngine.verifyMemberEntry(
         member_no, 
         store_code, 
         parseInt(companion_count) || 0, 
-        credential_type
+        credential_type,
+        device_type
       );
       if (result.success) {
         return successResponse(res, result.data, result.message, result.code);
@@ -46,8 +47,8 @@ router.post('/experience-card',
   validateRequiredFields(['card_no', 'store_code']),
   async (req, res, next) => {
     try {
-      const { card_no, store_code } = req.body;
-      const result = await verificationEngine.verifyExperienceCard(card_no, store_code);
+      const { card_no, store_code, device_type } = req.body;
+      const result = await verificationEngine.verifyExperienceCard(card_no, store_code, device_type);
       if (result.success) {
         return successResponse(res, result.data, result.message, result.code);
       } else {
@@ -63,8 +64,8 @@ router.post('/personal-training',
   validateRequiredFields(['member_no', 'store_code']),
   async (req, res, next) => {
     try {
-      const { member_no, store_code, pt_id } = req.body;
-      const result = await verificationEngine.verifyPersonalTraining(member_no, store_code, pt_id);
+      const { member_no, store_code, pt_id, device_type } = req.body;
+      const result = await verificationEngine.verifyPersonalTraining(member_no, store_code, pt_id, device_type);
       if (result.success) {
         return successResponse(res, result.data, result.message, result.code);
       } else {
@@ -80,8 +81,8 @@ router.post('/group-class/checkin',
   validateRequiredFields(['member_no', 'class_id', 'store_code']),
   async (req, res, next) => {
     try {
-      const { member_no, class_id, store_code } = req.body;
-      const result = await verificationEngine.verifyGroupClassCheckin(member_no, parseInt(class_id), store_code);
+      const { member_no, class_id, store_code, device_type } = req.body;
+      const result = await verificationEngine.verifyGroupClassCheckin(member_no, parseInt(class_id), store_code, device_type);
       if (result.success) {
         return successResponse(res, result.data, result.message, result.code);
       } else {
@@ -97,11 +98,12 @@ router.post('/temporary-release',
   validateRequiredFields(['store_code', 'release_reason', 'operator']),
   async (req, res, next) => {
     try {
-      const { store_code, release_reason, operator, member_no, visitor_name, visitor_phone, valid_hours } = req.body;
+      const { store_code, release_reason, operator, member_no, visitor_name, visitor_phone, valid_hours, device_type } = req.body;
       const result = await verificationEngine.registerTemporaryRelease(
         store_code,
         { member_no, visitor_name, visitor_phone, release_reason, valid_hours },
-        operator
+        operator,
+        device_type
       );
       if (result.success) {
         return successResponse(res, result.data, result.message, result.code);
@@ -118,8 +120,50 @@ router.post('/temporary-release/verify',
   validateRequiredFields(['release_id', 'store_code']),
   async (req, res, next) => {
     try {
-      const { release_id, store_code } = req.body;
-      const result = await verificationEngine.verifyTemporaryRelease(parseInt(release_id), store_code);
+      const { release_id, store_code, device_type } = req.body;
+      const result = await verificationEngine.verifyTemporaryRelease(parseInt(release_id), store_code, device_type);
+      if (result.success) {
+        return successResponse(res, result.data, result.message, result.code);
+      } else {
+        return errorResponse(res, result.message, result.code, result.data);
+      }
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.post('/batch',
+  validateRequiredFields(['store_code', 'items']),
+  async (req, res, next) => {
+    try {
+      const { store_code, items, device_type, operator } = req.body;
+      if (!Array.isArray(items) || items.length === 0) {
+        return errorResponse(res, 'items必须是非空数组', 'INVALID_ITEMS');
+      }
+      const result = await verificationEngine.verifyBatch(store_code, items, device_type, operator);
+      if (result.success) {
+        return successResponse(res, result.data, result.message, result.code);
+      } else {
+        return errorResponse(res, result.message, result.code, result.data);
+      }
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+router.get('/member-daily-view',
+  async (req, res, next) => {
+    try {
+      const { member_no, store_code, date } = req.query;
+      if (!member_no) {
+        return errorResponse(res, '缺少会员编号', 'MISSING_MEMBER_NO');
+      }
+      if (!store_code) {
+        return errorResponse(res, '缺少门店编码', 'MISSING_STORE_CODE');
+      }
+      const result = await verificationEngine.getMemberDailyView(member_no, store_code, date);
       if (result.success) {
         return successResponse(res, result.data, result.message, result.code);
       } else {
